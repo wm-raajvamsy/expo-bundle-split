@@ -127,6 +127,6 @@ module.exports = function createSplitSerializer() {
       + (split ? ` (unknown split="${split}", falling back to full)` : ''));
 
     const bundle = baseJSBundle(entryPoint, preModules, graph, options);
-    return bundleToString(bundle).code;
+    return "";
   };
 };

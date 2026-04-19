@@ -1,18 +1,26 @@
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('path');
+const crypto = require('crypto');
 
 // ── Bundle-split support ──────────────────────────────────────────────────────
 // Activated by metro/split.server.js (or any server using /vendor.bundle and
 // /user.bundle URLs). Safe to leave enabled for normal `expo start --web` runs:
 // the serializer only activates when the request URL contains __split=vendor|user,
 // and the enhanceMiddleware only intercepts /vendor.bundle and /user.bundle paths.
-const createSplitSerializer       = require('./metro/split.serializer');
+const createSplitSerializer        = require('./metro/split.serializer');
 const createSplitEnhanceMiddleware = require('./metro/split.middleware');
+const createStableModuleIdFactory  = require('./metro/stable-module-ids');
 
 module.exports = (async () => {
     try {
         const projectRoot = __dirname;
         const config = getDefaultConfig(projectRoot);
+
+        // Prevent cross-project transform cache sharing. Metro intentionally excludes
+        // asyncRequireModulePath from cache keys; identical source files in two projects
+        // would share a cached transform that has the other project's absolute path
+        // baked into dynamic import() calls → "Unable to resolve" errors at runtime.
+        config.cacheVersion = crypto.createHash('md5').update(projectRoot).digest('hex');
         config.watchFolders = [projectRoot];
         config.resolver.nodeModulesPaths = [
             path.resolve(projectRoot, 'node_modules')
@@ -49,6 +57,9 @@ module.exports = (async () => {
         config.serializer = {
             ...config.serializer,
             customSerializer: createSplitSerializer(),
+            // Stable hash-based IDs so node_modules always get the same numeric ID
+            // across all projects that share this vendor bundle.
+            createModuleIdFactory: createStableModuleIdFactory,
         };
 
         // ── Split-bundle HTTP route middleware ────────────────────────────────
