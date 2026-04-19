@@ -9,7 +9,8 @@
         "web": "expo start --web",
         "eject": "expo eject",
         "postinstall": "node ./scripts/post-build.js",
-        "metro:graphs": "node ./scripts/metro.script.js"
+        "metro:graphs": "node ./scripts/metro.script.js",
+        "web:split": "node ./metro/split.server.js"
     },
     "dependencies": {
         "@babel/core": "7.26.0",

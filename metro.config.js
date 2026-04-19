@@ -1,6 +1,14 @@
 const { getDefaultConfig } = require('expo/metro-config');
 const path = require('path');
 
+// ── Bundle-split support ──────────────────────────────────────────────────────
+// Activated by metro/split.server.js (or any server using /vendor.bundle and
+// /user.bundle URLs). Safe to leave enabled for normal `expo start --web` runs:
+// the serializer only activates when the request URL contains __split=vendor|user,
+// and the enhanceMiddleware only intercepts /vendor.bundle and /user.bundle paths.
+const createSplitSerializer       = require('./metro/split.serializer');
+const createSplitEnhanceMiddleware = require('./metro/split.middleware');
+
 module.exports = (async () => {
     try {
         const projectRoot = __dirname;
@@ -31,6 +39,29 @@ module.exports = (async () => {
                 }
             })
         }
+
+        // ── Split-bundle serializer ───────────────────────────────────────────
+        // expo's withExpoSerializers (called inside withMetroMultiPlatformAsync)
+        // stores our serializer as `__originalSerializer` on its own wrapper and
+        // calls us as a fallback after running its own processors. We handle the
+        // __split URL param; for all other requests we call baseJSBundle directly
+        // (identical to expo's own dev-mode path).
+        config.serializer = {
+            ...config.serializer,
+            customSerializer: createSplitSerializer(),
+        };
+
+        // ── Split-bundle HTTP route middleware ────────────────────────────────
+        // expo's instantiateMetroAsync preserves enhanceMiddleware and calls it
+        // first, then mounts the return value in its connect stack. We wrap metro's
+        // processRequest to intercept /vendor.bundle and /user.bundle and rewrite
+        // them to /index.bundle?...&__split=vendor|user before metro sees them.
+        const originalEnhanceMiddleware = config.server?.enhanceMiddleware;
+        config.server = {
+            ...config.server,
+            enhanceMiddleware: createSplitEnhanceMiddleware(originalEnhanceMiddleware),
+        };
+
         return config;
     }
     catch (e) {

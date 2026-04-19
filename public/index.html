@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <style>
+      #root > div {
+        height: 100vh;
+      }
+    </style>
+    <title>App</title>
+  </head>
+  <body>
+    <div id="root"></div>
+
+    <!--
+      Split bundle loading order (must be sequential — vendor defines all
+      node_modules __d() registrations that user modules depend on).
+
+      Both bundles use /index.bundle as the entry so Metro's HMR server
+      watches index.js (which exists). Using /vendor.bundle would make Metro's
+      HMR client try to register ./vendor as an entry file, which doesn't exist.
+
+      __split=vendor  →  metro/split.serializer.js emits:
+                           • all preModules (polyfills, metro runtime, HMR client)
+                           • __d() for every node_modules module
+                           • NO __r() call
+                         HMR client (from polyfills) connects to /hot and
+                         registers index.js as the watched entry point.
+
+      __split=user    →  metro/split.serializer.js emits:
+                           • NO preModules (already loaded by vendor)
+                           • __d() for every project file (src/, pages, partials,
+                             theme, assets, App.js, bootstrap.js, etc.)
+                           • __r(entryModuleId) — boots the application
+                         No HMR client (no polyfills) — updates arrive via the
+                         client installed by the vendor bundle.
+
+      Both splits use the same transform cache entry (same entry + platform +
+      dev options; __split is a plain URL param, not in customTransformOptions).
+    -->
+    <script src="/index.bundle?platform=web&dev=true&__split=vendor" defer></script>
+    <script src="/index.bundle?platform=web&dev=true&__split=user" defer></script>
+  </body>
+</html>
