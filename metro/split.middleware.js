@@ -1,17 +1,18 @@
 // metro/split.middleware.js
 //
-// Metro enhanceMiddleware hook that adds friendly URL aliases for split bundles.
+// Metro enhanceMiddleware hook that:
+//   1. Adds friendly URL aliases for split bundles:
+//        /vendor.bundle → /index.bundle?...&__split=vendor
+//        /user.bundle   → /index.bundle?...&__split=user
 //
-// Metro's server.enhanceMiddleware(metroMiddleware, server) → enhanced
-//   expo preserves the project's existing enhanceMiddleware and calls it first,
-//   then mounts the return value in its outer connect stack.
+//   2. Serves GET /vendor-manifest.json — a JSON array of normalised
+//      node_module keys emitted by the most recent vendor bundle build.
+//      User projects on other ports fetch this to automatically determine
+//      which node_modules are already covered by the shared vendor bundle
+//      (so they can include only their own extra packages, e.g. firebase).
+//      CORS header allows cross-origin fetches from any dev port.
 //
-// This module wraps metroMiddleware with two extra routes:
-//
-//   /vendor.bundle → /index.bundle?...&__split=vendor
-//   /user.bundle   → /index.bundle?...&__split=user
-//
-// The rewrite uses a plain URL param (__split), NOT customTransformOptions,
+// The URL rewrite uses a plain URL param (__split), NOT customTransformOptions,
 // so it does not pollute the per-module Babel transform cache key — both
 // splits reuse the same compiled module artifacts.
 //
@@ -34,21 +35,42 @@ module.exports = function createSplitEnhanceMiddleware(originalEnhanceMiddleware
       ? originalEnhanceMiddleware(metroMiddleware, server)
       : metroMiddleware;
 
-    // Build a minimal connect-compatible handler that intercepts the two
-    // split bundle paths and rewrites them before passing to metro.
+    // Lazy-require to avoid a module load order problem: split.serializer.js
+    // sets module.exports = createSplitSerializer AND module.exports.getVendorManifest,
+    // but the require() resolves when this middleware factory runs (at server
+    // start), before the first bundle build. That is fine — getVendorManifest()
+    // is called lazily inside the request handler, by which point the serializer
+    // module is fully initialised.
+    const { getVendorManifest } = require('./split.serializer');
+
     function splitRouter(req, res, next) {
       const rawUrl = req.url || '/';
       const questionMark = rawUrl.indexOf('?');
       const pathname = questionMark === -1 ? rawUrl : rawUrl.slice(0, questionMark);
       const search   = questionMark === -1 ? ''    : rawUrl.slice(questionMark);
 
+      // ── Vendor manifest endpoint ────────────────────────────────────────
+      // Served with CORS so that user-bundle servers on different ports can
+      // fetch it via http.get() in split.serializer.js.
+      if (pathname === '/vendor-manifest.json') {
+        const keys = getVendorManifest();
+        const body = JSON.stringify(keys);
+        res.writeHead(200, {
+          'Content-Type':                'application/json',
+          'Access-Control-Allow-Origin': '*',
+          'Cache-Control':               'no-store',
+          'Content-Length':              Buffer.byteLength(body),
+        });
+        res.end(body);
+        return;
+      }
+
+      // ── Split bundle URL aliases ────────────────────────────────────────
       let splitMode = null;
       if (pathname === '/vendor.bundle') splitMode = 'vendor';
       else if (pathname === '/user.bundle') splitMode = 'user';
 
       if (splitMode) {
-        // Rewrite path to /index.bundle and append __split marker.
-        // URLSearchParams handles existing params correctly.
         const params = new URLSearchParams(search.slice(1)); // strip leading '?'
         params.set('__split', splitMode);
         req.url = '/index.bundle?' + params.toString();
@@ -58,7 +80,6 @@ module.exports = function createSplitEnhanceMiddleware(originalEnhanceMiddleware
       if (typeof baseMiddleware === 'function') {
         baseMiddleware(req, res, next);
       } else if (baseMiddleware && typeof baseMiddleware.handle === 'function') {
-        // connect app exposes .handle()
         baseMiddleware.handle(req, res, next);
       } else {
         next && next();
