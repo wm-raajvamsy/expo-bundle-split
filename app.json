@@ -1,0 +1,61 @@
+{
+  "expo": {
+    "androidStatusBar": {
+      "backgroundColor": "#000000",
+      "translucent": false,
+      "barStyle": "dark-content"
+    },
+    "name": "repo_9Feb",
+    "slug": "repo_9feb",
+    "scheme": "com.repo9feb",
+    "version": "0.0.1",
+    "jsEngine": "hermes",
+    "orientation": "portrait",
+    "icon": "./assets/resources/assets/icon.png",
+    "updates": {
+      "fallbackToCacheTimeout": 0
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "backgroundColor": "#007bff",
+      "supportsTablet": true,
+      "bundleIdentifier": "com.repo9feb"
+    },
+    "android": {
+      "softwareKeyboardLayoutMode": "pan",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/resources/assets/icon.png"
+      },
+      "package": "com.repo9feb"
+    },
+    "web": {
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "extra": {
+      "supportsRTL": true
+    },
+    "plugins": [
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableProguardInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "useLegacyPackaging": true
+          }
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/resources/assets/splash-icon.png",
+          "imageWidth": 160
+        }
+      ]
+    ],
+    "newArchEnabled": true
+  }
+}
